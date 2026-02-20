@@ -1,0 +1,1327 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>60s Mining Augments (Click/Tap MVP)</title>
+  <style>
+    :root{
+      --text:#e8ecff;
+      --muted:#a7b0d9;
+      --accent:#7cf0ff;
+      --gold:#ffd36a;
+      --shadow: 0 12px 28px rgba(0,0,0,.35);
+    }
+    *{ box-sizing:border-box; }
+    html,body{
+      height:100%; margin:0;
+      background: radial-gradient(1200px 900px at 50% 20%, #17224a 0%, #090d1b 65%, #050714 100%);
+      color:var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+    }
+    button{ font:inherit; }
+
+    .app{
+      height:100%;
+      max-width: 520px;
+      margin: 0 auto;
+      display:flex;
+      flex-direction:column;
+      padding: 12px 12px env(safe-area-inset-bottom);
+      gap: 10px;
+    }
+
+    .hud{
+      display:flex; align-items:center; justify-content:space-between;
+      background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.03));
+      border: 1px solid rgba(255,255,255,.10);
+      border-radius: 16px;
+      padding: 10px 12px;
+      box-shadow: var(--shadow);
+    }
+    .hud .time, .hud .gold{ display:flex; flex-direction:column; gap: 2px; }
+    .hud .gold{ text-align:right; }
+    .hud .label{ font-size:12px; color:var(--muted); letter-spacing:.2px; }
+    .hud .time .value{ font-size: 28px; font-weight: 900; line-height: 1; }
+    .hud .gold .value{
+      font-size: 22px; font-weight: 900; color: var(--gold);
+      text-shadow: 0 0 14px rgba(255,211,106,.25);
+    }
+
+    .boardWrap{
+      position:relative;
+      flex: 1; min-height: 0;
+      background: linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,.02));
+      border: 1px solid rgba(255,255,255,.10);
+      border-radius: 18px;
+      overflow:hidden;
+      box-shadow: var(--shadow);
+    }
+
+    .board{
+      width:100%; height:100%;
+      display:grid;
+      gap: 2px;
+      padding: 10px;
+      touch-action: none;
+      user-select:none;
+    }
+
+    .tile{
+      position:relative;
+      border-radius: 7px;
+      border: 1px solid rgba(255,255,255,.06);
+      overflow:hidden;
+      transform: translateZ(0);
+    }
+    .tile::after{
+      content:"";
+      position:absolute; inset:0;
+      background: radial-gradient(14px 12px at 30% 30%, rgba(255,255,255,.09), transparent 65%);
+      opacity: .7;
+      pointer-events:none;
+    }
+
+    .tile.highlight{
+      outline: 2px solid rgba(124,240,255,.55);
+      outline-offset: -2px;
+      box-shadow: 0 0 0 2px rgba(124,240,255,.14) inset;
+    }
+    .tile.target{
+      outline: 2px solid rgba(255,211,106,.9);
+      outline-offset: -2px;
+      box-shadow: 0 0 0 2px rgba(255,211,106,.18) inset;
+    }
+
+    .tile.golden{ border-color: rgba(255,211,106,.35); }
+    .tile.golden .shimmer{
+      position:absolute; inset:-40%;
+      background: linear-gradient(60deg,
+        transparent 0%,
+        rgba(255,211,106,.22) 40%,
+        rgba(255,255,255,.16) 50%,
+        rgba(255,211,106,.22) 60%,
+        transparent 100%);
+      transform: rotate(10deg);
+      animation: shimmer 2.0s linear infinite;
+      pointer-events:none;
+      mix-blend-mode: screen;
+      opacity: .9;
+    }
+    @keyframes shimmer{
+      0%{ transform: translateX(-40%) rotate(10deg); }
+      100%{ transform: translateX(40%) rotate(10deg); }
+    }
+
+    .tile.empty{
+      background: rgba(0,0,0,.18) !important;
+      border-color: rgba(255,255,255,.05);
+    }
+    .tile.empty::after{
+      opacity: .25;
+      background: radial-gradient(16px 14px at 40% 40%, rgba(0,0,0,.55), transparent 60%);
+    }
+    .tile.empty .shimmer{ display:none; }
+
+    .cursorRing{
+      position:absolute;
+      width: 22px; height: 22px;
+      border-radius: 999px;
+      border: 2px solid rgba(124,240,255,.9);
+      box-shadow: 0 0 18px rgba(124,240,255,.25);
+      transform: translate(-50%, -50%);
+      pointer-events:none;
+      opacity:0;
+      transition: opacity .12s ease;
+      z-index: 5;
+    }
+
+    .float{
+      position:absolute;
+      font-weight: 900;
+      color: var(--gold);
+      text-shadow: 0 10px 18px rgba(0,0,0,.45);
+      pointer-events:none;
+      transform: translate(-50%, -50%);
+      will-change: transform, opacity;
+      z-index: 10;
+    }
+    .particle{
+      position:absolute;
+      width: 4px; height: 4px;
+      background: rgba(255,255,255,.9);
+      border-radius: 1px;
+      pointer-events:none;
+      opacity:.95;
+      will-change: transform, opacity;
+      z-index: 10;
+    }
+
+    .overlay{
+      position:absolute; inset:0;
+      display:none;
+      align-items:center;
+      justify-content:center;
+      background: rgba(3,6,16,.78);
+      backdrop-filter: blur(4px);
+      padding: 16px;
+      z-index: 30;
+    }
+    .panel{
+      width:min(420px, 100%);
+      background: linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,.04));
+      border: 1px solid rgba(255,255,255,.12);
+      border-radius: 18px;
+      box-shadow: 0 18px 48px rgba(0,0,0,.55);
+      padding: 14px;
+    }
+    .bigCount{
+      font-size: 56px;
+      font-weight: 1000;
+      text-align:center;
+      padding: 18px 0 8px;
+      letter-spacing: .5px;
+      color: var(--accent);
+      text-shadow: 0 0 22px rgba(124,240,255,.20);
+    }
+    .overlayTitle{
+      font-size: 18px;
+      font-weight: 950;
+      margin-bottom: 10px;
+    }
+
+    .btnRow{ display:flex; gap: 10px; }
+    .btn{
+      flex:1;
+      border: 1px solid rgba(255,255,255,.14);
+      background: rgba(124,240,255,.14);
+      color: var(--text);
+      padding: 12px 12px;
+      border-radius: 14px;
+      font-weight: 950;
+      cursor:pointer;
+      transition: transform .08s ease, background .12s ease;
+    }
+    .btn:hover{ transform: translateY(-1px); background: rgba(124,240,255,.18); }
+    .btn.secondary{ background: rgba(255,255,255,.06); }
+    .btn.secondary:hover{ background: rgba(255,255,255,.09); }
+    .btn:disabled{
+      opacity:.45;
+      cursor:not-allowed;
+      transform:none !important;
+    }
+
+    /* Augment modal (separate overlay layer above) */
+    .modalOverlay{
+      position:absolute; inset:0;
+      display:none;
+      align-items:center;
+      justify-content:center;
+      background: rgba(3,6,16,.72);
+      backdrop-filter: blur(4px);
+      padding: 16px;
+      z-index: 35;
+    }
+    .modal{
+      width:min(440px, 100%);
+      background: linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,.04));
+      border: 1px solid rgba(255,255,255,.12);
+      border-radius: 18px;
+      box-shadow: 0 18px 48px rgba(0,0,0,.55);
+      padding: 14px;
+    }
+    .modalTop{
+      display:flex;
+      align-items:flex-start;
+      justify-content:space-between;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+    .modalTitle{ display:flex; flex-direction:column; gap: 4px; }
+    .modalTitle .h{ font-size: 16px; font-weight: 950; letter-spacing:.2px; }
+    .modalTitle .s{ font-size: 12px; color: var(--muted); line-height: 1.3; }
+    .pickTimer{
+      min-width: 86px;
+      text-align:right;
+      font-variant-numeric: tabular-nums;
+    }
+    .pickTimer .t{ font-size: 12px; color: var(--muted); }
+    .pickTimer .v{ font-size: 22px; font-weight: 950; color: var(--accent); }
+    .cards{ display:grid; grid-template-columns: 1fr; gap: 10px; }
+    .card{
+      text-align:left;
+      border-radius: 16px;
+      border: 1px solid rgba(255,255,255,.12);
+      background: rgba(10,14,30,.55);
+      padding: 12px 12px;
+      cursor:pointer;
+      transition: transform .08s ease, border-color .12s ease, background .12s ease;
+    }
+    .card:hover{
+      transform: translateY(-1px);
+      border-color: rgba(124,240,255,.35);
+      background: rgba(16,22,46,.65);
+    }
+    .card.selected{
+      border-color: rgba(255,211,106,.65);
+      box-shadow: 0 0 0 2px rgba(255,211,106,.18) inset;
+    }
+    .card .name{ font-size: 15px; font-weight: 950; margin-bottom: 6px; }
+    .badge{
+      display:inline-flex; align-items:center; gap: 6px;
+      font-size: 12px; padding: 4px 9px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,.14);
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+    .badge .dot{ width:8px; height:8px; border-radius:99px; background: rgba(255,255,255,.35); }
+    .card .desc{ font-size: 13px; color: rgba(232,236,255,.88); line-height: 1.35; }
+
+    .modalBottom{
+      margin-top: 12px;
+      display:flex;
+      gap: 10px;
+      align-items:center;
+      justify-content:flex-end;
+    }
+    .modalHint{
+      flex:1;
+      font-size: 12px;
+      color: rgba(167,176,217,.86);
+      line-height: 1.25;
+    }
+
+    /* Game over rows */
+    .scoreRow{
+      display:flex; justify-content:space-between; align-items:center;
+      padding: 10px 12px;
+      border-radius: 14px;
+      background: rgba(10,14,30,.55);
+      border: 1px solid rgba(255,255,255,.10);
+      margin-bottom: 10px;
+    }
+    .scoreRow .k{ font-size: 12px; color: var(--muted); }
+    .scoreRow .v{ font-size: 18px; font-weight: 950; color: var(--gold); }
+
+    .hint{
+      font-size: 12px;
+      color: rgba(167,176,217,.86);
+      text-align:center;
+      padding: 2px 6px 0;
+    }
+    .kbd{
+      display:inline-block;
+      padding: 1px 6px;
+      border-radius: 7px;
+      border: 1px solid rgba(255,255,255,.14);
+      background: rgba(0,0,0,.18);
+      font-variant-numeric: tabular-nums;
+      color: rgba(232,236,255,.92);
+      margin: 0 2px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="hud">
+      <div class="time">
+        <div class="label">TIME</div>
+        <div class="value" id="timeText">60.0</div>
+      </div>
+      <div class="gold">
+        <div class="label">GOLD</div>
+        <div class="value" id="goldText">0</div>
+      </div>
+    </div>
+
+    <div class="boardWrap" id="boardWrap">
+      <div class="cursorRing" id="cursorRing"></div>
+      <div class="board" id="board"></div>
+
+      <!-- START overlay -->
+      <div class="overlay" id="startOverlay">
+        <div class="panel" id="startPanel">
+          <div class="overlayTitle" id="startTitle">시작 준비</div>
+          <div id="startBody" style="font-size:13px;color:rgba(167,176,217,.9);line-height:1.35;margin-bottom:12px;">
+            타일을 <b>클릭/터치</b>할 때마다 채굴! (0.1초 쿨타임)<br/>
+            60초 동안 최대한 많은 금을 모아보자.
+          </div>
+          <div class="btnRow" id="startButtons">
+            <button class="btn" id="startBtn">Start</button>
+          </div>
+          <div class="bigCount" id="countdownText" style="display:none;">3</div>
+        </div>
+      </div>
+
+      <!-- Augment Modal -->
+      <div class="modalOverlay" id="augmentOverlay">
+        <div class="modal">
+          <div class="modalTop">
+            <div class="modalTitle">
+              <div class="h">증강 선택</div>
+              <div class="s">카드를 고르고 <b>확인</b>을 누르세요. (6초 제한)</div>
+            </div>
+            <div class="pickTimer">
+              <div class="t">남은 시간</div>
+              <div class="v" id="pickTimeText">6.0</div>
+            </div>
+          </div>
+
+          <div class="cards" id="augmentCards"></div>
+
+          <div class="modalBottom">
+            <div class="modalHint" id="modalHint">선택 후 확인을 누르면 적용됩니다.</div>
+            <button class="btn secondary" id="confirmAugBtn" disabled>확인</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Game Over -->
+      <div class="overlay" id="gameOver">
+        <div class="panel">
+          <div class="overlayTitle">게임 종료!</div>
+          <div class="scoreRow">
+            <div class="k">이번 점수</div>
+            <div class="v" id="lastScoreText">0</div>
+          </div>
+          <div class="scoreRow">
+            <div class="k">최고 점수</div>
+            <div class="v" id="bestScoreText">0</div>
+          </div>
+          <div class="btnRow">
+            <button class="btn" id="restartBtn">다시하기</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="hint">
+      클릭/터치 채굴 (0.1초 쿨타임). <span class="kbd">R</span> 재시작 / <span class="kbd">Space</span> 채굴(테스트)
+    </div>
+  </div>
+
+<script>
+(() => {
+  // =========================
+  // Config
+  // =========================
+  const ROWS = 16;
+  const COLS = 10;
+
+  const MINE_CLICK_COOLDOWN_MS = 100;
+
+  const BASE_TILE_RESPAWN_MS = 4000;
+
+  const GOLDEN_CHANCE = 0.01;
+  const GOLDEN_HP_MIN = 3;
+  const GOLDEN_HP_MAX = 12;
+
+  const AUG_THRESHOLDS = [1,5,10,30,60,120,240,480,960,1920,3840];
+  const AUG_COOLDOWN_MS = 3000;
+
+  const BASE_TIME_MS = 60_000;
+  const BASE_GOLD_PER_HP = 0.35;
+
+  // =========================
+  // DOM
+  // =========================
+  const boardWrap = document.getElementById('boardWrap');
+  const boardEl = document.getElementById('board');
+  const timeText = document.getElementById('timeText');
+  const goldText = document.getElementById('goldText');
+  const cursorRing = document.getElementById('cursorRing');
+
+  const startOverlay = document.getElementById('startOverlay');
+  const startBtn = document.getElementById('startBtn');
+  const startTitle = document.getElementById('startTitle');
+  const startBody = document.getElementById('startBody');
+  const startButtons = document.getElementById('startButtons');
+  const countdownText = document.getElementById('countdownText');
+
+  const augmentOverlay = document.getElementById('augmentOverlay');
+  const augmentCardsEl = document.getElementById('augmentCards');
+  const pickTimeText = document.getElementById('pickTimeText');
+  const confirmAugBtn = document.getElementById('confirmAugBtn');
+  const modalHint = document.getElementById('modalHint');
+
+  const gameOverEl = document.getElementById('gameOver');
+  const lastScoreText = document.getElementById('lastScoreText');
+  const bestScoreText = document.getElementById('bestScoreText');
+  const restartBtn = document.getElementById('restartBtn');
+
+  // =========================
+  // Storage
+  // =========================
+  const STORAGE_KEY = 'mining_augments_click_v2';
+  function loadSave(){
+    try{
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if(!raw) return { bestScore: 0, lastScore: 0 };
+      const obj = JSON.parse(raw);
+      return { bestScore: Number(obj.bestScore||0), lastScore: Number(obj.lastScore||0) };
+    } catch {
+      return { bestScore: 0, lastScore: 0 };
+    }
+  }
+  function saveSave(data){
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  }
+  let save = loadSave();
+
+  // =========================
+  // Game State
+  // =========================
+  const state = {
+    running: false,         // 실제 게임 진행 중(타이머 감소/채굴 가능)
+    paused: false,          // 증강 팝업 등으로 일시정지
+    preparing: false,       // start countdown 중
+    timeLeftMs: BASE_TIME_MS,
+
+    gold: 0,
+    totalGoldEarned: 0,
+
+    // lv 0~3
+    lvPower: 0,
+    lvRange: 0,
+    lvGold: 0,
+    lvRespawn: 0,
+    lvTreasure: 0,
+    lvTime: 0,
+    lvInterest: 0,
+
+    nextAugIndex: 0,
+    pendingAugments: 0,
+    lastAugmentAtMs: -999999,
+
+    lastMineAtRealMs: -999999,
+  };
+
+  const pointer = { tileR: 0, tileC: 0, hasTile: false };
+
+  let rafId = null;
+  let lastRafTs = null;
+  let interestTimer = null;
+
+  let picking = {
+    active:false,
+    choices:[],
+    selectedIdx: -1,
+    endAt:0,
+    tickTimer:null,
+  };
+
+  // =========================
+  // Tiles
+  // =========================
+  const tiles = [];
+  const tileDivs = [];
+
+  function randInt(min, maxInclusive){
+    return Math.floor(Math.random() * (maxInclusive - min + 1)) + min;
+  }
+  function clamp(v,a,b){ return Math.max(a, Math.min(b,v)); }
+
+  function spawnTileData(){
+    const isGolden = Math.random() < GOLDEN_CHANCE;
+    if(isGolden){
+      const maxHp = randInt(GOLDEN_HP_MIN, GOLDEN_HP_MAX);
+      return { maxHp, hp:maxHp, isGolden:true, empty:false, respawnTimer:null };
+    }
+    const maxHp = randInt(1,10);
+    return { maxHp, hp:maxHp, isGolden:false, empty:false, respawnTimer:null };
+  }
+
+  function tileLightness(tile){
+    if(tile.empty) return 0;
+    const tier = tile.maxHp / 12;
+    const ratio = tile.hp / tile.maxHp;
+    let L = 14 + tier * 34 + ratio * 18;
+    if(tile.isGolden) L += 8;
+    return clamp(L, 10, 78);
+  }
+  function tileColor(tile){
+    if(tile.empty) return 'rgba(0,0,0,.18)';
+    if(tile.isGolden){
+      const L = tileLightness(tile);
+      return `hsl(45 92% ${L}%)`;
+    }
+    const L = tileLightness(tile);
+    return `hsl(215 22% ${L}%)`;
+  }
+
+  function updateTileDiv(idx){
+    const t = tiles[idx];
+    const d = tileDivs[idx];
+
+    d.classList.toggle('empty', !!t.empty);
+    d.classList.toggle('golden', !!t.isGolden && !t.empty);
+    d.style.background = tileColor(t);
+
+    let shim = d.querySelector('.shimmer');
+    if(t.isGolden && !t.empty){
+      if(!shim){
+        shim = document.createElement('div');
+        shim.className = 'shimmer';
+        d.appendChild(shim);
+      }
+    } else {
+      if(shim) shim.remove();
+    }
+  }
+
+  function buildGrid(){
+    tiles.length = 0;
+    tileDivs.length = 0;
+    boardEl.innerHTML = '';
+
+    boardEl.style.gridTemplateRows = `repeat(${ROWS}, 1fr)`;
+    boardEl.style.gridTemplateColumns = `repeat(${COLS}, 1fr)`;
+
+    for(let r=0; r<ROWS; r++){
+      for(let c=0; c<COLS; c++){
+        const idx = r*COLS + c;
+        tiles[idx] = spawnTileData();
+
+        const div = document.createElement('div');
+        div.className = 'tile';
+        div.dataset.idx = String(idx);
+        boardEl.appendChild(div);
+        tileDivs[idx] = div;
+
+        updateTileDiv(idx);
+      }
+    }
+  }
+
+  function clearTileRespawnTimer(idx){
+    const t = tiles[idx];
+    if(t.respawnTimer){
+      clearTimeout(t.respawnTimer);
+      t.respawnTimer = null;
+    }
+  }
+
+  function getRespawnDelayMs(){
+    const reduced = state.lvRespawn; // 0..3
+    const delay = BASE_TILE_RESPAWN_MS - reduced * 1000;
+    return Math.max(1000, delay);
+  }
+
+  function scheduleTileRespawn(idx){
+    const t = tiles[idx];
+    clearTileRespawnTimer(idx);
+
+    t.empty = true;
+    t.isGolden = false;
+    t.hp = 0;
+    t.maxHp = 0;
+    updateTileDiv(idx);
+
+    const delay = getRespawnDelayMs();
+    t.respawnTimer = setTimeout(() => {
+      if(!state.running && !state.preparing) return;
+      tiles[idx] = spawnTileData();
+      updateTileDiv(idx);
+      if(pointer.hasTile) highlightArea(pointer.tileR, pointer.tileC);
+    }, delay);
+  }
+
+  // =========================
+  // Augment Lv rules
+  // =========================
+  const CAT_COLOR = {
+    '파괴력': '#ff6b8b',
+    '범위': '#7cf0ff',
+    '골드획득': '#ffd36a',
+    '타일보강': '#a7ff83',
+    '보물사냥': '#ffb86b',
+    '시간연장': '#b58cff',
+    '은행이자': '#82b1ff',
+  };
+
+  function canOffer(catKey){
+    switch(catKey){
+      case 'power': return state.lvPower < 3;
+      case 'range': return state.lvRange < 3;
+      case 'gold': return state.lvGold < 3;
+      case 'respawn': return state.lvRespawn < 3;
+      case 'treasure': return state.lvTreasure < 3;
+      case 'time': return state.lvTime < 3;
+      case 'interest': return state.lvInterest < 3;
+      default: return false;
+    }
+  }
+
+  function powerBonusAt(lv){
+    if(lv <= 0) return 0;
+    if(lv === 1) return 1;
+    if(lv === 2) return 3;
+    return 6;
+  }
+  function goldMultAt(lv){
+    if(lv <= 0) return 1.0;
+    if(lv === 1) return 1.1;
+    if(lv === 2) return 2.0;
+    return 4.0;
+  }
+  function treasureMultAt(lv){
+    if(lv <= 0) return 1.0;
+    if(lv === 1) return 2.0;
+    if(lv === 2) return 6.0;
+    return 16.0;
+  }
+  function interestPctAt(lv){
+    if(lv <= 0) return 0;
+    if(lv === 1) return 0.03;
+    if(lv === 2) return 0.06;
+    return 0.10;
+  }
+
+  function getDamage(){ return 1 + powerBonusAt(state.lvPower); }
+  function getGoldMultiplier(){ return goldMultAt(state.lvGold); }
+  function getGoldenExtraMultiplier(){ return treasureMultAt(state.lvTreasure); }
+
+  function isInRange(dr, dc){
+    const lv = state.lvRange;
+    if(lv <= 0) return (dr === 0 && dc === 0);
+    if(lv === 1) return (dr === 0 && Math.abs(dc) <= 1);
+    if(lv === 2) return (Math.abs(dr) + Math.abs(dc) <= 1);
+    return (Math.abs(dr) + Math.abs(dc) <= 2);
+  }
+
+  function describeNextLevel(catKey){
+    if(!canOffer(catKey)) return null;
+
+    const mk = (k, name, cat, desc, apply) => ({ k, name, cat, desc, apply });
+
+    if(catKey === 'power'){
+      const n = state.lvPower + 1;
+      const inc = (n === 1 ? 1 : n === 2 ? 2 : 3);
+      return mk('power', `파괴력 Lv${n}`, '파괴력', `파괴력 +${inc} (누적: ${powerBonusAt(n)})`, () => { state.lvPower = n; });
+    }
+    if(catKey === 'range'){
+      const n = state.lvRange + 1;
+      const desc = n === 1
+        ? '가로 범위만 좌/우 +1 (같은 줄)'
+        : n === 2
+          ? '세로 범위만 상/하 +1 (누적: 맨해튼 범위 +1)'
+          : '맨해튼 범위 +1 (누적: 맨해튼 범위 +2)';
+      return mk('range', `범위 Lv${n}`, '범위', desc, () => { state.lvRange = n; });
+    }
+    if(catKey === 'gold'){
+      const n = state.lvGold + 1;
+      const mult = goldMultAt(n);
+      const pct = Math.round((mult - 1) * 100);
+      return mk('gold', `골드획득 Lv${n}`, '골드획득', `골드 획득량 +${pct}% (누적)`, () => { state.lvGold = n; });
+    }
+    if(catKey === 'respawn'){
+      const n = state.lvRespawn + 1;
+      const newDelay = Math.max(1, 4 - n);
+      return mk('respawn', `타일보강 Lv${n}`, '타일보강', `타일 리스폰 ${newDelay}초 (기본 4초에서 -${n}초)`, () => { state.lvRespawn = n; });
+    }
+    if(catKey === 'treasure'){
+      const n = state.lvTreasure + 1;
+      const mult = treasureMultAt(n);
+      const pct = Math.round((mult - 1) * 100);
+      return mk('treasure', `보물사냥 Lv${n}`, '보물사냥', `황금 타일 파괴 보상 +${pct}% (누적)`, () => { state.lvTreasure = n; });
+    }
+    if(catKey === 'time'){
+      const n = state.lvTime + 1;
+      const add = (n === 1 ? 3 : n === 2 ? 6 : 12);
+      return mk('time', `시간연장 Lv${n}`, '시간연장', `제한 시간 +${add}초`, () => {
+        state.lvTime = n;
+        state.timeLeftMs += add * 1000;
+      });
+    }
+    if(catKey === 'interest'){
+      const n = state.lvInterest + 1;
+      const pct = Math.round(interestPctAt(n) * 1000) / 10;
+      return mk('interest', `은행이자 Lv${n}`, '은행이자', `3초마다 보유 금의 ${pct}% 이자`, () => {
+        state.lvInterest = n;
+        restartInterestLoop();
+      });
+    }
+    return null;
+  }
+
+  function pickAugmentChoices(){
+    const keys = ['power','range','gold','respawn','treasure','time','interest'].filter(canOffer);
+    if(keys.length === 0) return [];
+
+    for(let i=keys.length-1; i>0; i--){
+      const j = Math.floor(Math.random() * (i+1));
+      [keys[i], keys[j]] = [keys[j], keys[i]];
+    }
+
+    const chosenKeys = keys.slice(0, Math.min(3, keys.length));
+    return chosenKeys.map(k => describeNextLevel(k)).filter(Boolean);
+  }
+
+  // =========================
+  // Effects
+  // =========================
+  function spawnFloatingText(x, y, text){
+    const el = document.createElement('div');
+    el.className = 'float';
+    el.textContent = text;
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    el.style.fontSize = '14px';
+    boardWrap.appendChild(el);
+
+    const start = performance.now();
+    const dur = 650;
+    const rise = 28 + Math.random()*10;
+
+    function step(ts){
+      const t = clamp((ts - start)/dur, 0, 1);
+      const ease = 1 - Math.pow(1 - t, 3);
+      el.style.transform = `translate(-50%, -50%) translateY(${-ease*rise}px)`;
+      el.style.opacity = String(1 - t);
+      if(t < 1) requestAnimationFrame(step);
+      else el.remove();
+    }
+    requestAnimationFrame(step);
+  }
+
+  function spawnParticles(x, y, count, color){
+    for(let i=0; i<count; i++){
+      const p = document.createElement('div');
+      p.className = 'particle';
+      p.style.left = x + 'px';
+      p.style.top = y + 'px';
+      p.style.background = color || 'rgba(255,255,255,.9)';
+      boardWrap.appendChild(p);
+
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 40 + Math.random()*120;
+      const vx = Math.cos(ang) * spd;
+      const vy = Math.sin(ang) * spd;
+
+      const start = performance.now();
+      const dur = 260 + Math.random()*220;
+
+      function step(ts){
+        const t = clamp((ts - start)/dur, 0, 1);
+        const ease = 1 - Math.pow(1 - t, 2);
+        const dx = vx * ease * (dur/1000);
+        const dy = vy * ease * (dur/1000);
+        p.style.transform = `translate(-50%, -50%) translate(${dx}px, ${dy}px)`;
+        p.style.opacity = String(1 - t);
+        if(t < 1) requestAnimationFrame(step);
+        else p.remove();
+      }
+      requestAnimationFrame(step);
+    }
+  }
+
+  function tileCenterPx(r,c){
+    const idx = r*COLS + c;
+    const div = tileDivs[idx];
+    const rect = div.getBoundingClientRect();
+    const wrapRect = boardWrap.getBoundingClientRect();
+    return { x: rect.left - wrapRect.left + rect.width/2, y: rect.top - wrapRect.top + rect.height/2 };
+  }
+
+  // =========================
+  // Highlight
+  // =========================
+  function clearHighlights(){
+    for(const d of tileDivs) d.classList.remove('highlight','target');
+  }
+
+  function highlightArea(centerR, centerC){
+    clearHighlights();
+    if(centerR < 0 || centerC < 0) return;
+
+    const maxR = 2;
+    const r0 = clamp(centerR - maxR, 0, ROWS-1);
+    const r1 = clamp(centerR + maxR, 0, ROWS-1);
+    const c0 = clamp(centerC - maxR, 0, COLS-1);
+    const c1 = clamp(centerC + maxR, 0, COLS-1);
+
+    for(let r=r0; r<=r1; r++){
+      for(let c=c0; c<=c1; c++){
+        const dr = r - centerR;
+        const dc = c - centerC;
+        if(isInRange(dr, dc)){
+          tileDivs[r*COLS + c].classList.add('highlight');
+        }
+      }
+    }
+    tileDivs[centerR*COLS + centerC]?.classList.add('target');
+  }
+
+  // =========================
+  // Mining
+  // =========================
+  function applyDamageToTile(idx, dmg){
+    const t = tiles[idx];
+    if(t.empty) return 0;
+
+    t.hp -= dmg;
+
+    const r = Math.floor(idx / COLS);
+    const c = idx % COLS;
+    const {x,y} = tileCenterPx(r,c);
+    const col = t.isGolden ? 'rgba(255,211,106,.95)' : 'rgba(200,214,255,.9)';
+    spawnParticles(x, y, 10, col);
+
+    if(t.hp > 0){
+      updateTileDiv(idx);
+      return 0;
+    }
+
+    const base = t.maxHp * BASE_GOLD_PER_HP;
+    const gMult = getGoldMultiplier();
+    const goldenMult = t.isGolden ? (3 * getGoldenExtraMultiplier()) : 1;
+
+    const gain = Math.max(1, Math.floor(base * gMult * goldenMult));
+    spawnFloatingText(x, y, `+${gain}`);
+
+    scheduleTileRespawn(idx);
+
+    return gain;
+  }
+
+  function mineOnceAt(centerR, centerC){
+    if(!state.running || state.paused || picking.active) return;
+
+    const dmg = getDamage();
+    const maxR = 2;
+    const r0 = clamp(centerR - maxR, 0, ROWS-1);
+    const r1 = clamp(centerR + maxR, 0, ROWS-1);
+    const c0 = clamp(centerC - maxR, 0, COLS-1);
+    const c1 = clamp(centerC + maxR, 0, COLS-1);
+
+    let gained = 0;
+    for(let r=r0; r<=r1; r++){
+      for(let c=c0; c<=c1; c++){
+        const dr = r - centerR;
+        const dc = c - centerC;
+        if(isInRange(dr, dc)){
+          gained += applyDamageToTile(r*COLS + c, dmg);
+        }
+      }
+    }
+
+    if(gained > 0){
+      state.gold += gained;
+      state.totalGoldEarned += gained;
+      goldText.textContent = String(state.gold);
+      checkAugmentThresholds();
+    }
+  }
+
+  // =========================
+  // Interest
+  // =========================
+  function startInterestLoop(){
+    stopInterestLoop();
+    if(!state.running || state.paused) return;
+    if(state.lvInterest <= 0) return;
+
+    interestTimer = setInterval(() => {
+      if(!state.running || state.paused || picking.active) return;
+
+      const pct = interestPctAt(state.lvInterest);
+      const gain = Math.floor(state.gold * pct);
+      if(gain <= 0) return;
+
+      state.gold += gain;
+      state.totalGoldEarned += gain;
+      goldText.textContent = String(state.gold);
+
+      const wrapRect = boardWrap.getBoundingClientRect();
+      spawnFloatingText(wrapRect.width - 70, 38, `+${gain}`);
+      checkAugmentThresholds();
+    }, 3000);
+  }
+
+  function stopInterestLoop(){
+    if(interestTimer){
+      clearInterval(interestTimer);
+      interestTimer = null;
+    }
+  }
+
+  function restartInterestLoop(){
+    stopInterestLoop();
+    if(state.running && !state.paused && state.lvInterest > 0){
+      startInterestLoop();
+    }
+  }
+
+  // =========================
+  // Augments (confirm button)
+  // =========================
+  function openAugmentPicker(){
+    const elapsed = BASE_TIME_MS - state.timeLeftMs;
+    state.lastAugmentAtMs = elapsed;
+
+    state.paused = true;
+    picking.active = true;
+    picking.choices = pickAugmentChoices();
+    picking.selectedIdx = -1;
+    picking.endAt = performance.now() + 6000;
+
+    augmentCardsEl.innerHTML = '';
+    confirmAugBtn.disabled = true;
+    modalHint.textContent = '선택 후 확인을 누르면 적용됩니다.';
+
+    if(picking.choices.length === 0){
+      closeAugmentPickerNoChoice();
+      return;
+    }
+
+    picking.choices.forEach((aug, idx) => {
+      const btn = document.createElement('div');
+      btn.className = 'card';
+      btn.innerHTML = `
+        <div class="badge">
+          <span class="dot" style="background:${CAT_COLOR[aug.cat] || 'rgba(255,255,255,.35)'}"></span>
+          ${aug.cat}
+        </div>
+        <div class="name">${aug.name}</div>
+        <div class="desc">${aug.desc}</div>
+      `;
+      btn.addEventListener('click', () => selectAugment(idx));
+      augmentCardsEl.appendChild(btn);
+    });
+
+    augmentOverlay.style.display = 'flex';
+    updatePickTimerText();
+
+    if(picking.tickTimer) clearInterval(picking.tickTimer);
+    picking.tickTimer = setInterval(() => {
+      updatePickTimerText();
+      if(performance.now() >= picking.endAt){
+        // 시간 초과: 랜덤 자동 선택 + 즉시 적용
+        const rIdx = Math.floor(Math.random() * picking.choices.length);
+        applyAugmentByIndex(rIdx, true);
+      }
+    }, 50);
+  }
+
+  function closeAugmentPickerNoChoice(){
+    picking.active = false;
+    augmentOverlay.style.display = 'none';
+    if(picking.tickTimer) clearInterval(picking.tickTimer);
+    picking.tickTimer = null;
+    state.paused = false;
+  }
+
+  function updatePickTimerText(){
+    const left = Math.max(0, (picking.endAt - performance.now()) / 1000);
+    pickTimeText.textContent = left.toFixed(1);
+  }
+
+  function selectAugment(idx){
+    if(!picking.active) return;
+    picking.selectedIdx = idx;
+
+    // UI update
+    [...augmentCardsEl.children].forEach((el, i) => el.classList.toggle('selected', i === idx));
+    confirmAugBtn.disabled = false;
+    modalHint.textContent = '확인을 누르면 적용됩니다.';
+  }
+
+  function applyAugmentByIndex(idx, isAuto=false){
+    if(!picking.active) return;
+
+    // close modal
+    picking.active = false;
+    augmentOverlay.style.display = 'none';
+    if(picking.tickTimer) clearInterval(picking.tickTimer);
+    picking.tickTimer = null;
+
+    const aug = picking.choices[idx];
+    if(aug) aug.apply();
+
+    // reflect time gain immediately if any
+    timeText.textContent = (state.timeLeftMs/1000).toFixed(1);
+
+    state.paused = false;
+
+    // interest may start
+    restartInterestLoop();
+
+    checkAugmentThresholds();
+  }
+
+  confirmAugBtn.addEventListener('click', () => {
+    if(picking.selectedIdx < 0) return;
+    applyAugmentByIndex(picking.selectedIdx, false);
+  });
+
+  // =========================
+  // Augment threshold checks
+  // =========================
+  function checkAugmentThresholds(){
+    const elapsed = BASE_TIME_MS - state.timeLeftMs;
+    const canOpenNow =
+      state.running &&
+      !picking.active &&
+      !state.paused &&
+      (elapsed - state.lastAugmentAtMs >= AUG_COOLDOWN_MS);
+
+    while(state.nextAugIndex < AUG_THRESHOLDS.length &&
+          state.totalGoldEarned >= AUG_THRESHOLDS[state.nextAugIndex]){
+      state.nextAugIndex += 1;
+      state.pendingAugments += 1;
+    }
+
+    if(state.pendingAugments > 0 && canOpenNow){
+      state.pendingAugments -= 1;
+      openAugmentPicker();
+    }
+  }
+
+  // =========================
+  // Pointer + click mining
+  // =========================
+  function updatePointerFromEvent(clientX, clientY){
+    const rect = boardEl.getBoundingClientRect();
+    const x = clamp(clientX - rect.left, 0, rect.width);
+    const y = clamp(clientY - rect.top, 0, rect.height);
+
+    const wrapRect = boardWrap.getBoundingClientRect();
+    cursorRing.style.left = (clientX - wrapRect.left) + 'px';
+    cursorRing.style.top = (clientY - wrapRect.top) + 'px';
+    cursorRing.style.opacity = '1';
+
+    const cellW = rect.width / COLS;
+    const cellH = rect.height / ROWS;
+
+    pointer.tileC = clamp(Math.floor(x / cellW), 0, COLS-1);
+    pointer.tileR = clamp(Math.floor(y / cellH), 0, ROWS-1);
+    pointer.hasTile = true;
+
+    highlightArea(pointer.tileR, pointer.tileC);
+  }
+
+  function handlePointerLeave(){
+    pointer.hasTile = false;
+    cursorRing.style.opacity = '0';
+    clearHighlights();
+  }
+
+  function tryMineNow(){
+    if(!pointer.hasTile) return;
+    if(!state.running || state.paused || picking.active) return;
+
+    const now = performance.now();
+    if(now - state.lastMineAtRealMs < MINE_CLICK_COOLDOWN_MS) return;
+    state.lastMineAtRealMs = now;
+
+    mineOnceAt(pointer.tileR, pointer.tileC);
+  }
+
+  boardEl.addEventListener('pointermove', (e) => {
+    updatePointerFromEvent(e.clientX, e.clientY);
+  });
+  boardEl.addEventListener('pointerdown', (e) => {
+    updatePointerFromEvent(e.clientX, e.clientY);
+    tryMineNow();
+  });
+  boardEl.addEventListener('pointerleave', handlePointerLeave);
+  boardEl.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  // =========================
+  // Start flow: Start popup -> 3,2,1 -> game start
+  // =========================
+  function showStartOverlay(){
+    startOverlay.style.display = 'flex';
+    startTitle.textContent = '시작 준비';
+    startBody.style.display = '';
+    startButtons.style.display = 'flex';
+    countdownText.style.display = 'none';
+    countdownText.textContent = '3';
+  }
+
+  function beginCountdownThenStart(){
+    // 준비 상태: 게임은 아직 "running=false"
+    state.running = false;
+    state.paused = true;     // countdown 동안 입력 막기
+    state.preparing = true;
+
+    // Start 버튼/설명 숨기고 카운트다운 표시
+    startTitle.textContent = '곧 시작!';
+    startBody.style.display = 'none';
+    startButtons.style.display = 'none';
+    countdownText.style.display = 'block';
+
+    let n = 3;
+    countdownText.textContent = String(n);
+
+    const tick = () => {
+      if(!state.preparing) return;
+      n -= 1;
+      if(n <= 0){
+        // overlay 닫고 실제 시작
+        startOverlay.style.display = 'none';
+        state.paused = false;
+        state.preparing = false;
+        startRunNow();
+        return;
+      }
+      countdownText.textContent = String(n);
+      setTimeout(tick, 800);
+    };
+    setTimeout(tick, 800);
+  }
+
+  // =========================
+  // Game lifecycle
+  // =========================
+  function resetRunState(){
+    // stop timers
+    stopInterestLoop();
+    if(rafId) cancelAnimationFrame(rafId);
+    rafId = null;
+
+    // clear tile respawn timers
+    for(const t of tiles){
+      if(t?.respawnTimer) clearTimeout(t.respawnTimer);
+      if(t) t.respawnTimer = null;
+    }
+
+    // state
+    state.timeLeftMs = BASE_TIME_MS;
+    state.gold = 0;
+    state.totalGoldEarned = 0;
+
+    state.lvPower = 0;
+    state.lvRange = 0;
+    state.lvGold = 0;
+    state.lvRespawn = 0;
+    state.lvTreasure = 0;
+    state.lvTime = 0;
+    state.lvInterest = 0;
+
+    state.nextAugIndex = 0;
+    state.pendingAugments = 0;
+    state.lastAugmentAtMs = -999999;
+
+    state.lastMineAtRealMs = -999999;
+
+    picking.active = false;
+    picking.selectedIdx = -1;
+    if(picking.tickTimer) clearInterval(picking.tickTimer);
+    picking.tickTimer = null;
+    augmentOverlay.style.display = 'none';
+
+    // ui
+    goldText.textContent = '0';
+    timeText.textContent = (BASE_TIME_MS/1000).toFixed(1);
+    gameOverEl.style.display = 'none';
+
+    buildGrid();
+    clearHighlights();
+
+    lastRafTs = null;
+  }
+
+  function startRunNow(){
+    // 실제 게임 시작
+    state.running = true;
+    state.paused = false;
+
+    restartInterestLoop();
+
+    if(rafId) cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(onRaf);
+  }
+
+  function endGame(){
+    state.running = false;
+    state.paused = false;
+    state.preparing = false;
+
+    stopInterestLoop();
+
+    if(rafId) cancelAnimationFrame(rafId);
+    rafId = null;
+
+    // stop pending tile respawns
+    for(const t of tiles){
+      if(t?.respawnTimer) clearTimeout(t.respawnTimer);
+      if(t) t.respawnTimer = null;
+    }
+
+    save.lastScore = state.gold;
+    save.bestScore = Math.max(save.bestScore || 0, save.lastScore);
+    saveSave(save);
+
+    lastScoreText.textContent = String(save.lastScore);
+    bestScoreText.textContent = String(save.bestScore);
+
+    gameOverEl.style.display = 'flex';
+    augmentOverlay.style.display = 'none';
+    picking.active = false;
+  }
+
+  function onRaf(ts){
+    rafId = requestAnimationFrame(onRaf);
+    if(!state.running) return;
+
+    if(lastRafTs == null) lastRafTs = ts;
+    const dt = ts - lastRafTs;
+    lastRafTs = ts;
+
+    if(!state.paused && !picking.active){
+      state.timeLeftMs -= dt;
+      if(state.timeLeftMs <= 0){
+        state.timeLeftMs = 0;
+        timeText.textContent = '0.0';
+        endGame();
+        return;
+      }
+    }
+
+    timeText.textContent = (state.timeLeftMs/1000).toFixed(1);
+
+    checkAugmentThresholds();
+  }
+
+  // =========================
+  // UI Buttons / Keys
+  // =========================
+  startBtn.addEventListener('click', () => {
+    // Start 누르면 팝업은 유지(카운트다운 표시용), 버튼/텍스트만 바뀜
+    beginCountdownThenStart();
+  });
+
+  restartBtn.addEventListener('click', () => {
+    // 다시하기: start popup 다시 띄우기
+    resetRunState();
+    showStartOverlay();
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if(e.key.toLowerCase() === 'r'){
+      resetRunState();
+      showStartOverlay();
+    }
+    if(e.key === ' '){
+      e.preventDefault();
+      tryMineNow();
+    }
+  });
+
+  // =========================
+  // Boot
+  // =========================
+  // 초기 상태: 그리드만 그려두고, Start 팝업에서 시작
+  buildGrid();
+  goldText.textContent = '0';
+  timeText.textContent = (BASE_TIME_MS/1000).toFixed(1);
+
+  // 첫 시작 준비
+  resetRunState();
+  showStartOverlay();
+})();
+</script>
+</body>
+</html>
